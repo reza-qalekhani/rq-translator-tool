@@ -1,0 +1,5 @@
+# Downloaded models, partial files and local consent state
+/models/
+
+# Generated distribution archive
+/RQ-Translator-Starter.zip

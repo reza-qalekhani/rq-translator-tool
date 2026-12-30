@@ -1,0 +1,190 @@
+// Keep one local connection per tab, including while background timers are throttled.
+let session
+window.addEventListener('pageshow', () => { session = new EventSource('/session') })
+window.addEventListener('pagehide', () => session?.close())
+
+const get = id => document.getElementById(id)
+const file = get('file'), fa = get('fa'), en = get('en')
+const run = get('run'), translateButton = get('translate'), copy = get('copy')
+const statusLine = get('status')
+const record = get('record')
+const player = get('player')
+const reviewMessage = 'با کلیک روی هر واژه به زمان آن بروید. پس از ویرایش متن، «ترجمه به انگلیسی» را بزنید.'
+
+function controls(busy = false) {
+  record.disabled = busy
+  file.disabled = fa.readOnly = busy
+  run.disabled = busy || !file.files.length
+  translateButton.disabled = busy || !fa.value.trim()
+  copy.disabled = busy || !en.value
+}
+function setPlayback(audio) {
+  player.pause()
+  setCues([])
+  if (player.src) URL.revokeObjectURL(player.src)
+  player.hidden = !audio
+  if (audio) player.src = URL.createObjectURL(audio)
+  else {
+    player.removeAttribute('src')
+    player.load()
+  }
+}
+
+// Wrap the same 16 kHz mono float samples used for recognition in a seekable WAV.
+function recordingWav(chunks) {
+  const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0)
+  return new Blob([
+    'RIFF', new Uint32Array([36 + size]), 'WAVEfmt ', new Uint32Array([16]),
+    new Uint16Array([3, 1]), new Uint32Array([16000, 64000]),
+    new Uint16Array([4, 32]), 'data', new Uint32Array([size]), ...chunks
+  ], {type: 'audio/wav'})
+}
+
+file.onchange = () => {
+  setPlayback(file.files[0])
+  statusLine.textContent = file.files.length ? 'فایل آماده است. برای شروع، «تبدیل به متن» را بزنید.' : 'یک فایل صوتی انتخاب کنید.'
+  controls()
+}
+fa.oninput = () => {
+  editCues()
+  en.value = ''
+  statusLine.textContent = 'برای ترجمهٔ متن ویرایش‌شده، «ترجمه به انگلیسی» را بزنید.'
+  controls()
+}
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(en.value)
+    statusLine.textContent = 'ترجمه کپی شد.'
+  } catch {
+    en.select()
+    statusLine.textContent = 'برای کپی کردن Ctrl+C را بزنید.'
+  }
+}
+
+async function startRecording() {
+  player.pause()
+  controls(true)
+  statusLine.textContent = 'در حال آماده‌سازی تشخیص گفتار…'
+  let stream, context, speech, mic, closed = false
+  function release() {
+    stream?.getTracks().forEach(track => track.stop())
+    if (context && context.state !== 'closed') context.close()
+    context = null
+  }
+  function finish(message) {
+    if (closed) return
+    closed = true
+    release()
+    speech?.terminate()
+    record.classList.remove('active')
+    record.textContent = 'ضبط صدا'
+    record.onclick = startRecording
+    statusLine.textContent = message
+    controls()
+  }
+  function stop() {
+    record.disabled = true
+    statusLine.textContent = 'در حال تکمیل متن فارسی…'
+    stream.getTracks().forEach(track => track.stop())
+    mic.port.postMessage('flush')
+  }
+  try {
+    context = new AudioContext({sampleRate: 16000})
+    await context.resume()
+    await context.audioWorklet.addModule('microphone.js')
+    speech = new Worker('worker.js')
+    speech.onerror = e => finish(e.message || 'پردازش صدا انجام نشد.')
+    speech.onmessage = async ({data}) => {
+      if (data.error) return finish(data.error)
+      if (!data.ready) {
+        fa.value = data.text
+        if (data.words) setCues(data.words)
+        if (data.final) {
+          finish(fa.value ? reviewMessage : 'گفتاری تشخیص داده نشد. دوباره ضبط کنید.')
+        }
+        return
+      }
+      statusLine.textContent = 'در انتظار اجازهٔ دسترسی به میکروفون…'
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({audio: true})
+        if (closed) return release()
+        mic = new AudioWorkletNode(context, 'microphone', {channelCount: 1, channelCountMode: 'explicit'})
+        const chunks = []
+        mic.onprocessorerror = () => finish('ضبط صدا انجام نشد. دوباره تلاش کنید.')
+        mic.port.onmessage = ({data: chunk}) => {
+          if (closed) return
+          if (chunk) chunks.push(chunk.slice())
+          else if (chunks.length) setPlayback(recordingWav(chunks))
+          speech.postMessage({chunk}, chunk ? [chunk.buffer] : [])
+          if (!chunk) release()
+        }
+        context.createMediaStreamSource(stream).connect(mic).connect(context.destination)
+        stream.getAudioTracks()[0].onended = stop
+        setPlayback(null)
+        file.value = fa.value = en.value = ''
+        record.disabled = false
+        record.classList.add('active')
+        record.textContent = 'توقف ضبط'
+        record.onclick = stop
+        statusLine.textContent = 'در حال ضبط… متن فارسی هم‌زمان نمایش داده می‌شود. پس از توقف ضبط می‌توانید متن را ویرایش کنید.'
+      } catch (error) {
+        finish(error.name === 'NotAllowedError'
+          ? 'دسترسی به میکروفون را در تنظیمات مرورگر فعال کنید یا فایل صوتی انتخاب کنید.'
+          : 'میکروفون را بررسی کنید یا فایل صوتی انتخاب کنید.')
+      }
+    }
+    speech.postMessage({start: true})
+  } catch (error) {
+    console.error(error)
+    finish('برای ضبط صدا از کروم یا اج استفاده کنید یا فایل صوتی انتخاب کنید.')
+  }
+}
+record.onclick = startRecording
+
+async function processAudio(input) {
+  controls(true)
+  let worker
+  function finish(message) {
+    worker?.terminate()
+    statusLine.textContent = message
+    controls()
+  }
+  try {
+    let audio
+    if (input) {
+      statusLine.textContent = 'در حال خواندن فایل صوتی…'
+      const decoded = await new OfflineAudioContext(1, 1, 16000)
+        .decodeAudioData(await input.arrayBuffer())
+      const context = new OfflineAudioContext(1, decoded.length, 16000)
+      const source = context.createBufferSource()
+      source.buffer = decoded
+      source.connect(context.destination)
+      source.start()
+      audio = (await context.startRendering()).getChannelData(0)
+      setCues([])
+      fa.value = ''
+    }
+    en.value = ''
+    statusLine.textContent = 'در حال آماده‌سازی مدل‌ها…'
+    worker = new Worker('worker.js')
+    worker.onerror = e => finish(e.message || 'پردازش انجام نشد.')
+    worker.onmessage = ({data}) => {
+      if (data.error) return finish(data.error)
+      if (data.status) statusLine.textContent = data.status
+      if (data.text) {
+        fa.value = data.text
+        if (data.words) setCues(data.words)
+        return finish(reviewMessage)
+      }
+      if (data.english) {
+        en.value = data.english
+        finish('ترجمه آماده است. می‌توانید متن فارسی را ویرایش و دوباره ترجمه کنید.')
+      }
+    }
+    worker.postMessage({audio, text: fa.value.trim()}, audio ? [audio.buffer] : [])
+  } catch (error) {
+    finish(error.name === 'EncodingError' ? 'فایل خوانده نشد. فرمت WAV یا MP3 را امتحان کنید.' : error.message)
+  }
+}
+run.onclick = () => processAudio(file.files[0])
+translateButton.onclick = () => processAudio()
