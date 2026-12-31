@@ -1,0 +1,15 @@
+[package]
+name = "rq-engine-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "rq-engine-bench"
+path = "native.rs"
+
+[dependencies]
+tinyasr = { path = "../src-tauri/target/phase3/tinyasr" }
+tinytranslate = { path = "../src-tauri/target/phase3/tinytranslate" }
+flate2 = "1"
+serde_json = "1"
