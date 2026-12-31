@@ -124,7 +124,7 @@ impl Model {
     }
 }
 
-// Keep the same Windows account identity as the browser's consent receipt.
+// Keep the Windows account identity consistent across download approvals.
 fn user_sid() -> io::Result<String> {
     use windows_sys::Win32::{
         Foundation::{CloseHandle, LocalFree},

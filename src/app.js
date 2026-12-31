@@ -1,8 +1,3 @@
-// Keep one local connection per tab, including while background timers are throttled.
-let session
-window.addEventListener('pageshow', () => { if (!window.__TAURI__) session = new EventSource('/session') })
-window.addEventListener('pagehide', () => session?.close())
-
 const get = id => document.getElementById(id)
 const file = get('file'), fa = get('fa'), en = get('en')
 const run = get('run'), translateButton = get('translate'), copy = get('copy')
@@ -68,7 +63,7 @@ async function startRecording() {
   let stream, context, speech, mic, closed = false
   const chunks = []
   let sent = 0, draining = false, ended = false, workerReady = false
-  const invoke = window.__TAURI__?.core.invoke
+  const invoke = window.__TAURI__.core.invoke
   const live = (action, audio = {}) => invoke('transcribe_chunk', audio, {
     headers: {'x-chunk': 'live-' + action}
   })
@@ -79,14 +74,13 @@ async function startRecording() {
     if (data.words) setCues(data.words)
     if (data.final) finish(fa.value ? reviewMessage : 'گفتاری تشخیص داده نشد. دوباره ضبط کنید.')
   }
-  function startWorker(replay) {
+  function startWorker() {
     speech = new Worker('worker.js')
     speech.onerror = e => finish(e.message || 'پردازش صدا انجام نشد.')
     speech.onmessage = ({data}) => {
       if (closed) return
       if (!data.ready) return show(data)
       workerReady = true
-      if (!replay) return capture()
       // Include audio received while the worker loaded, without asking for permission again.
       for (const chunk of chunks) speech.postMessage({chunk})
       if (ended) speech.postMessage({chunk: null})
@@ -111,7 +105,7 @@ async function startRecording() {
       if (closed) return
       console.warn('Retrying live recognition locally', error)
       live('cancel').catch(() => {})
-      try { startWorker(true) } catch { finish('پردازش صدا انجام نشد.') }
+      try { startWorker() } catch { finish('پردازش صدا انجام نشد.') }
     } finally {
       draining = false
     }
@@ -176,8 +170,7 @@ async function startRecording() {
     context = new AudioContext({sampleRate: 16000})
     await context.resume()
     await context.audioWorklet.addModule('microphone.js')
-    if (invoke) await capture()
-    else startWorker(false)
+    await capture()
   } catch (error) {
     console.error(error)
     finish('ضبط صدا در دسترس نیست. یک فایل صوتی انتخاب کنید.')
@@ -239,7 +232,7 @@ async function processAudio(input) {
     en.value = ''
     statusLine.textContent = 'در حال آماده‌سازی مدل‌ها…'
     const text = fa.value.trim()
-    if (!audio && window.__TAURI__) {
+    if (!audio) {
       statusLine.textContent = 'در حال ترجمه به انگلیسی…'
       try {
         const english = await window.__TAURI__.core.invoke('translate', {text})
@@ -247,8 +240,7 @@ async function processAudio(input) {
       } catch {
         console.warn('Native translation unavailable, retrying in WebAssembly')
       }
-    }
-    if (audio && window.__TAURI__) {
+    } else {
       // Keep the original PCM for the worker if native recognition fails or finds no speech.
       try {
         const result = await transcribeDesktop(audio)

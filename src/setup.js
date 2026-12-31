@@ -23,26 +23,9 @@ const messages = {
 }
 const number = n => n.toLocaleString('fa-IR')
 const size = n => (n / 1048576).toFixed(2) + ' MiB'
-const desktop = window.__TAURI__?.core
+const desktop = window.__TAURI__.core
 let previous
-if (desktop) {
-  poll()
-} else {
-  const session = new EventSource('/session')
-  window.addEventListener('pagehide', () => session.close())
-  session.onerror = () => {
-    previous = null
-    stage.textContent = 'ارتباط با برنامه قطع شد. اگر اتصال برقرار نشد، Start.vbs را دوباره اجرا کنید.'
-    get('choice').hidden = get('cancel').hidden = true
-  }
-  session.onmessage = event => {
-    const data = JSON.parse(event.data)
-    if (data.state === 'ready') {
-      session.close()
-      location.reload()
-    } else render(data)
-  }
-}
+poll()
 
 async function poll() {
   try {
@@ -96,12 +79,7 @@ function render({state, file, index, count, completed, received, total, items}) 
 
 async function send(route) {
   try {
-    if (desktop) {
-      await desktop.invoke('model_setup', {route})
-      return
-    }
-    const result = await fetch(route, {method: 'POST'})
-    if (!result.ok) throw Error()
+    await desktop.invoke('model_setup', {route})
   } catch {
     stage.textContent = 'درخواست انجام نشد. دوباره تلاش کنید.'
   }

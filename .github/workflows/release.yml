@@ -1,85 +1,71 @@
-name: Release ZIP packages
+name: Windows desktop release
 
 on:
+  push:
+    tags: ['v*.*.*']
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to rebuild
+        description: Existing desktop release tag to rebuild
         required: true
-        default: v1.5.1
+        default: v2.0.0
 
 permissions:
   contents: write
 
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+
 concurrency:
-  group: release-packages-${{ github.event.release.tag_name || inputs.tag }}
+  group: release-packages-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   package:
     runs-on: windows-latest
     steps:
-      - name: Check out release
+      - name: Check out the tagged source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
 
-      - name: Build application packages
+      - name: Check version and build the x64 installer
         shell: pwsh
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
           $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
-          if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'VERSION must use MAJOR.MINOR.PATCH' }
-          if ($env:RELEASE_TAG -ne "v$version") { throw 'Release tag must match v followed by VERSION' }
-          "APP_VERSION=$version" >> $env:GITHUB_ENV
-          $package = Join-Path $env:RUNNER_TEMP 'rq-translator-package'
-          $output = Join-Path $env:RUNNER_TEMP 'rq-translator-release'
-          New-Item -ItemType Directory -Path $package, $output | Out-Null
-          Copy-Item -LiteralPath Start.vbs, Start.cmd, README.md, README.en.md, LICENSE, VERSION, screenshot-0.png, assets, licenses, src, tools -Destination $package -Recurse
-          $files = Get-ChildItem -LiteralPath $package
-          Compress-Archive -LiteralPath $files.FullName -DestinationPath "$output/RQ-Translator-$version-App.zip"
+          if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or
+              $env:RELEASE_TAG -cne "v$version") { throw 'Tag must match v followed by VERSION' }
+          npm.cmd exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build -- --locked
+          if ($LASTEXITCODE) { throw 'Tauri build failed' }
+          cargo test --manifest-path src-tauri/Cargo.toml --release --features custom-protocol --locked
+          if ($LASTEXITCODE) { throw 'Desktop tests failed' }
 
-          $models = Join-Path $package 'models'
-          New-Item -ItemType Directory -Path $models | Out-Null
-          foreach ($model in Import-Csv -LiteralPath tools/models.csv) {
-            $path = Join-Path $models $model.name
-            Write-Host "Downloading $($model.name)"
-            curl.exe --disable --fail --location --proto '=https' --retry 3 --connect-timeout 30 --output $path $model.url
-            if ($LASTEXITCODE -ne 0) { throw "Download failed for $($model.name)" }
-            if ((Get-Item -LiteralPath $path).Length -ne [long]$model.bytes) {
-              throw "Unexpected size for $($model.name)"
-            }
-            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $model.sha256) {
-              throw "Checksum mismatch for $($model.name)"
-            }
-          }
-          $files = Get-ChildItem -LiteralPath $package
-          Compress-Archive -LiteralPath $files.FullName -DestinationPath "$output/RQ-Translator-$version-With-Models.zip"
+      - name: Package and verify both portable editions
+        shell: pwsh
+        run: |
+          ./.github/package.ps1 -DownloadModels -OutputDirectory "$env:RUNNER_TEMP/release"
 
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          foreach ($name in "RQ-Translator-$version-App.zip", "RQ-Translator-$version-With-Models.zip") {
-            $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $output $name))
-            try {
-              $entries = @($zip.Entries.FullName -replace '\\', '/')
-              if ('Start.vbs' -notin $entries) { throw "Missing launcher in $name" }
-              $weights = @($entries | Where-Object { $_ -like 'models/*' -and ! $_.EndsWith('/') })
-              $expected = if ($name -eq "RQ-Translator-$version-App.zip") { 0 } else { @(Import-Csv tools/models.csv).Count }
-              if ($weights.Count -ne $expected) { throw "Unexpected model count in $name" }
-            } finally { $zip.Dispose() }
-          }
-          "RELEASE_OUTPUT=$output" >> $env:GITHUB_ENV
-
-      - name: Attach ZIPs to release
+      - name: Publish desktop assets
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          gh release upload "$env:RELEASE_TAG" "$env:RELEASE_OUTPUT/RQ-Translator-${env:APP_VERSION}-App.zip" "$env:RELEASE_OUTPUT/RQ-Translator-${env:APP_VERSION}-With-Models.zip" --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/release" -File)
+          if ($files.Count -ne 4) { throw 'Incomplete release' }
+          $assets = $files.FullName
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            gh release view "$env:RELEASE_TAG" --json tagName
+            if ($LASTEXITCODE) {
+              gh release create "$env:RELEASE_TAG" --verify-tag --generate-notes @assets
+              if ($LASTEXITCODE) { throw 'Release creation failed' }
+              exit 0
+            }
+          }
+          gh release upload "$env:RELEASE_TAG" @assets --clobber
+          if ($LASTEXITCODE) { throw 'Release upload failed' }

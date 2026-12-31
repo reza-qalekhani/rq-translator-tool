@@ -1,6 +1,6 @@
 # Phase 3 • Native inference evaluation
 
-The desktop app uses native TinyASR for file and live transcription and native TinyTranslate for manual translation. Both retain the WebAssembly worker as a fallback. The measurements below are from the preceding standalone comparison. The standalone benchmark never edits the app, model folder or browser launcher.
+The desktop app uses native TinyASR for file and live transcription and native TinyTranslate for manual translation. Both retain the WebAssembly worker as a fallback. The measurements below are from the preceding standalone comparison. The standalone benchmark never edits the app or model folder.
 
 ## Repeated results
 
@@ -35,7 +35,7 @@ The live check feeds 2,048-sample blocks at 16 kHz after session initialization.
 
 ## Decision criteria
 
-For broader live speech validation, compare more Persian speakers, accents, pauses and noise on representative hardware. Review transcript errors against references, word boundaries and translation meaning. Measure desktop IPC, peak memory, cancellation and sustained latency. Keep the existing browser worker and a tested desktop fallback. Verify live partials, commit and replacement events, editable timed words, synchronized playback, upload, microphone capture and manual translation in the integrated app.
+For broader live speech validation, compare more Persian speakers, accents, pauses and noise on representative hardware. Review transcript errors against references, word boundaries and translation meaning. Measure desktop IPC, peak memory, cancellation and sustained latency. Test the WebAssembly fallback. Verify live partials, commit and replacement events, editable timed words, synchronized playback, upload, microphone capture and manual translation in the integrated app.
 
 ## Reproduce
 
@@ -62,7 +62,7 @@ On the same PC, uploading the 11.22 s FLEURS sample as WAV through WebView2 took
 
 The Rust command uses the [benchmarked TinyTranslate revision](https://github.com/dkaraush/tinytranslate/tree/7a5531ca12c0712394664dd7dc9f94d888c9a6c5) in `src-tauri/vendor/tinytranslate`. With the five translation packs in the repository models folder, run `cargo test --manifest-path src-tauri/Cargo.toml --release --features custom-protocol --locked persian_translation -- --ignored`.
 
-On the same PC, median times from clicking Translate to the controls becoming available were 280, 383 and 421 ms across three runs per input. The three English results matched the standalone native benchmark. A simulated native error and an empty native response each triggered one WebAssembly retry with the edited text. The longer input took 1,040 and 1,031 ms respectively through that fallback. The browser edition used only the worker.
+On the same PC, median times from clicking Translate to the controls becoming available were 280, 383 and 421 ms across three runs per input. The three English results matched the standalone native benchmark. A simulated native error and an empty native response each triggered one WebAssembly retry with the edited text. The longer input took 1,040 and 1,031 ms respectively through that fallback.
 
 ## Phase 3C integration check
 
