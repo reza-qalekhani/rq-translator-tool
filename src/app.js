@@ -66,6 +66,56 @@ async function startRecording() {
   controls(true)
   statusLine.textContent = 'در حال آماده‌سازی تشخیص گفتار…'
   let stream, context, speech, mic, closed = false
+  const chunks = []
+  let sent = 0, draining = false, ended = false, workerReady = false
+  const invoke = window.__TAURI__?.core.invoke
+  const live = (action, audio = {}) => invoke('transcribe_chunk', audio, {
+    headers: {'x-chunk': 'live-' + action}
+  })
+  function show(data) {
+    if (closed) return
+    if (data.error) return finish(data.error)
+    if (fa.value !== data.text) fa.value = data.text
+    if (data.words) setCues(data.words)
+    if (data.final) finish(fa.value ? reviewMessage : 'گفتاری تشخیص داده نشد. دوباره ضبط کنید.')
+  }
+  function startWorker(replay) {
+    speech = new Worker('worker.js')
+    speech.onerror = e => finish(e.message || 'پردازش صدا انجام نشد.')
+    speech.onmessage = ({data}) => {
+      if (closed) return
+      if (!data.ready) return show(data)
+      workerReady = true
+      if (!replay) return capture()
+      // Include audio received while the worker loaded, without asking for permission again.
+      for (const chunk of chunks) speech.postMessage({chunk})
+      if (ended) speech.postMessage({chunk: null})
+    }
+    speech.postMessage({start: true})
+  }
+  async function drain() {
+    if (draining || closed) return
+    draining = true
+    try {
+      while (!closed && sent < chunks.length) {
+        const data = await live(sent ? 'next' : 'first', chunks[sent].buffer)
+        sent++
+        if (data) show(data)
+      }
+      if (!closed && ended) {
+        const data = sent && await live('end')
+        if (!data?.text) throw Error('Empty live transcript')
+        show({...data, final: true})
+      }
+    } catch (error) {
+      if (closed) return
+      console.warn('Retrying live recognition locally', error)
+      live('cancel').catch(() => {})
+      try { startWorker(true) } catch { finish('پردازش صدا انجام نشد.') }
+    } finally {
+      draining = false
+    }
+  }
   function release() {
     stream?.getTracks().forEach(track => track.stop())
     if (context && context.state !== 'closed') context.close()
@@ -74,6 +124,7 @@ async function startRecording() {
   function finish(message) {
     if (closed) return
     closed = true
+    if (!speech && !ended && (sent || draining)) live('cancel').catch(() => {})
     release()
     speech?.terminate()
     record.classList.remove('active')
@@ -88,52 +139,45 @@ async function startRecording() {
     stream.getTracks().forEach(track => track.stop())
     mic.port.postMessage('flush')
   }
+  async function capture() {
+    statusLine.textContent = 'در انتظار اجازهٔ دسترسی به میکروفون…'
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({audio: true})
+      if (closed) return release()
+      mic = new AudioWorkletNode(context, 'microphone', {channelCount: 1, channelCountMode: 'explicit'})
+      mic.onprocessorerror = () => finish('ضبط صدا انجام نشد. دوباره تلاش کنید.')
+      mic.port.onmessage = ({data: chunk}) => {
+        if (closed || ended) return
+        if (chunk) chunks.push(chunk)
+        else {
+          ended = true
+          if (chunks.length) setPlayback(recordingWav(chunks))
+          release()
+        }
+        if (!speech) drain()
+        else if (workerReady) speech.postMessage({chunk})
+      }
+      context.createMediaStreamSource(stream).connect(mic).connect(context.destination)
+      stream.getAudioTracks()[0].onended = stop
+      setPlayback(null)
+      file.value = fa.value = en.value = ''
+      record.disabled = false
+      record.classList.add('active')
+      record.textContent = 'توقف ضبط'
+      record.onclick = stop
+      statusLine.textContent = 'در حال ضبط… متن فارسی هم‌زمان نمایش داده می‌شود. پس از توقف ضبط می‌توانید متن را ویرایش کنید.'
+    } catch (error) {
+      finish(error.name === 'NotAllowedError'
+        ? 'دسترسی به میکروفون را فعال کنید یا فایل صوتی انتخاب کنید.'
+        : 'میکروفون را بررسی کنید یا فایل صوتی انتخاب کنید.')
+    }
+  }
   try {
     context = new AudioContext({sampleRate: 16000})
     await context.resume()
     await context.audioWorklet.addModule('microphone.js')
-    speech = new Worker('worker.js')
-    speech.onerror = e => finish(e.message || 'پردازش صدا انجام نشد.')
-    speech.onmessage = async ({data}) => {
-      if (data.error) return finish(data.error)
-      if (!data.ready) {
-        fa.value = data.text
-        if (data.words) setCues(data.words)
-        if (data.final) {
-          finish(fa.value ? reviewMessage : 'گفتاری تشخیص داده نشد. دوباره ضبط کنید.')
-        }
-        return
-      }
-      statusLine.textContent = 'در انتظار اجازهٔ دسترسی به میکروفون…'
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({audio: true})
-        if (closed) return release()
-        mic = new AudioWorkletNode(context, 'microphone', {channelCount: 1, channelCountMode: 'explicit'})
-        const chunks = []
-        mic.onprocessorerror = () => finish('ضبط صدا انجام نشد. دوباره تلاش کنید.')
-        mic.port.onmessage = ({data: chunk}) => {
-          if (closed) return
-          if (chunk) chunks.push(chunk.slice())
-          else if (chunks.length) setPlayback(recordingWav(chunks))
-          speech.postMessage({chunk}, chunk ? [chunk.buffer] : [])
-          if (!chunk) release()
-        }
-        context.createMediaStreamSource(stream).connect(mic).connect(context.destination)
-        stream.getAudioTracks()[0].onended = stop
-        setPlayback(null)
-        file.value = fa.value = en.value = ''
-        record.disabled = false
-        record.classList.add('active')
-        record.textContent = 'توقف ضبط'
-        record.onclick = stop
-        statusLine.textContent = 'در حال ضبط… متن فارسی هم‌زمان نمایش داده می‌شود. پس از توقف ضبط می‌توانید متن را ویرایش کنید.'
-      } catch (error) {
-        finish(error.name === 'NotAllowedError'
-          ? 'دسترسی به میکروفون را فعال کنید یا فایل صوتی انتخاب کنید.'
-          : 'میکروفون را بررسی کنید یا فایل صوتی انتخاب کنید.')
-      }
-    }
-    speech.postMessage({start: true})
+    if (invoke) await capture()
+    else startWorker(false)
   } catch (error) {
     console.error(error)
     finish('ضبط صدا در دسترس نیست. یک فایل صوتی انتخاب کنید.')

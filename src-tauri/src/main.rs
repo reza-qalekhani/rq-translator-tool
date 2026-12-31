@@ -37,7 +37,7 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .manage(speech::Upload::default())
+        .manage(speech::Decoder::default())
         .invoke_handler(tauri::generate_handler![
             model_setup,
             speech::transcribe_chunk,
