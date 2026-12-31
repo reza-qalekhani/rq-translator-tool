@@ -4,6 +4,8 @@
 
 Turn Persian speech into editable Persian text, then translate it into English when you are ready. Record through your microphone or open an audio file. Processing runs on your computer once the models are installed.
 
+![RQ Translator application](screenshot-0.png)
+
 ## What you can do
 
 - See Persian transcription live while speaking.
