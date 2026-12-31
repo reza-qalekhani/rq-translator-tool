@@ -57,6 +57,11 @@ fn is_model(name: &str) -> bool {
         .any(|row| row.split('"').nth(1) == Some(name))
 }
 
+fn setup_script(root: &std::path::Path) -> std::path::PathBuf {
+    // Windows PowerShell's FileInfo rejects verbatim paths when checking partial downloads.
+    dunce::simplified(root).join("tools/setup.ps1")
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -79,7 +84,7 @@ fn main() {
                 "Bypass",
                 "-File",
             ])
-            .arg(root.join("tools/setup.ps1"))
+            .arg(setup_script(&root))
             .creation_flags(0x08000000) // CREATE_NO_WINDOW
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -110,6 +115,15 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("Could not start RQ Translator");
+}
+
+#[test]
+fn setup_uses_a_windows_powershell_compatible_path() {
+    let root = std::path::Path::new(r"\\?\D:\Apps\RQ Translator");
+    assert_eq!(
+        setup_script(root),
+        std::path::Path::new(r"D:\Apps\RQ Translator\tools\setup.ps1")
+    );
 }
 
 #[test]
