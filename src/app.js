@@ -141,6 +141,21 @@ async function startRecording() {
 }
 record.onclick = startRecording
 
+async function transcribeDesktop(audio) {
+  const samples = 5 * 16000
+  for (let i = 0; i < audio.length; i += samples) {
+    const end = Math.min(i + samples, audio.length)
+    const last = end === audio.length
+    const position = i === 0 ? (last ? 'only' : 'first') : (last ? 'last' : 'next')
+    const chunk = audio.slice(i, end).buffer
+    const result = await window.__TAURI__.core.invoke('transcribe_chunk', chunk, {
+      headers: {'x-chunk': position}
+    })
+    statusLine.textContent = 'در حال تبدیل گفتار به متن… ' + Math.floor(100 * end / audio.length).toLocaleString('fa-IR') + '٪'
+    if (last) return result
+  }
+}
+
 async function processAudio(input) {
   controls(true)
   let worker
@@ -148,6 +163,11 @@ async function processAudio(input) {
     worker?.terminate()
     statusLine.textContent = message
     controls()
+  }
+  function review(data) {
+    fa.value = data.text
+    if (data.words) setCues(data.words)
+    finish(reviewMessage)
   }
   try {
     let audio
@@ -166,16 +186,22 @@ async function processAudio(input) {
     }
     en.value = ''
     statusLine.textContent = 'در حال آماده‌سازی مدل‌ها…'
+    if (audio && window.__TAURI__) {
+      // Keep the original PCM for the worker if native recognition fails or finds no speech.
+      try {
+        const result = await transcribeDesktop(audio)
+        if (result?.text) return review(result)
+      } catch (error) {
+        console.warn('Native transcription unavailable, retrying in WebAssembly', error)
+      }
+      statusLine.textContent = 'در حال بررسی دوبارهٔ صدا…'
+    }
     worker = new Worker('worker.js')
     worker.onerror = e => finish(e.message || 'پردازش انجام نشد.')
     worker.onmessage = ({data}) => {
       if (data.error) return finish(data.error)
       if (data.status) statusLine.textContent = data.status
-      if (data.text) {
-        fa.value = data.text
-        if (data.words) setCues(data.words)
-        return finish(reviewMessage)
-      }
+      if (data.text) return review(data)
       if (data.english) {
         en.value = data.english
         finish('ترجمه آماده است. می‌توانید متن فارسی را ویرایش و دوباره ترجمه کنید.')

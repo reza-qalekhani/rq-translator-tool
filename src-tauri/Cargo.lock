@@ -2545,9 +2545,10 @@ dependencies = [
 
 [[package]]
 name = "rq-translator"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "dunce",
+ "flate2",
  "hex",
  "reqwest",
  "serde_json",
@@ -2556,6 +2557,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "tempfile",
+ "tinyasr",
  "tokio",
  "windows-sys 0.61.2",
 ]
@@ -3452,6 +3454,10 @@ dependencies = [
  "num-conv",
  "time-core",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

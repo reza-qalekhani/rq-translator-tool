@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod models;
+mod speech;
 
 use models::{is_model, Setup};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,7 +36,11 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .invoke_handler(tauri::generate_handler![model_setup])
+        .manage(speech::Upload::default())
+        .invoke_handler(tauri::generate_handler![
+            model_setup,
+            speech::transcribe_chunk
+        ])
         .setup(|app| {
             let root = app.path().resource_dir()?;
             app.manage(Mutex::new(None::<Setup>));

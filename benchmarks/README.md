@@ -1,6 +1,6 @@
 # Phase 3 • Native inference evaluation
 
-Keep WebAssembly as the production engine for now. Four-thread native TinyASR is the strongest candidate for a desktop trial. Test file transcription first because it has the largest measured gain and avoids changing the live recording loop. The standalone benchmark never edits the app, model folder or browser launcher.
+Phase 3A uses native TinyASR for desktop file transcription with the WebAssembly worker as a fallback. The measurements below are from the preceding standalone comparison. The standalone benchmark never edits the app, model folder or browser launcher.
 
 ## Repeated results
 
@@ -35,7 +35,7 @@ The live check feeds 2,048-sample blocks at 16 kHz after session initialization.
 
 ## Decision criteria
 
-Before switching, compare more Persian speakers, accents, pauses and noise on representative hardware. Review transcript errors against references, word boundaries and translation meaning. Measure desktop IPC, peak memory, cancellation and sustained latency. Keep the existing browser worker and a tested desktop fallback. Verify live partials, commit and replacement events, editable timed words, synchronized playback, upload, microphone capture and manual translation in the integrated app.
+Before expanding native inference to live speech, compare more Persian speakers, accents, pauses and noise on representative hardware. Review transcript errors against references, word boundaries and translation meaning. Measure desktop IPC, peak memory, cancellation and sustained latency. Keep the existing browser worker and a tested desktop fallback. Verify live partials, commit and replacement events, editable timed words, synchronized playback, upload, microphone capture and manual translation in the integrated app.
 
 ## Reproduce
 
@@ -51,3 +51,9 @@ pwsh -NoProfile -File benchmarks/run.ps1
 Preparation checks local SHA-256 values and fetches source files from [TinyASR](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) and [TinyTranslate](https://github.com/dkaraush/tinytranslate/tree/7a5531ca12c0712394664dd7dc9f94d888c9a6c5) at the revisions in tools/models.csv. It also checks the public test WAV against a pinned digest. The initial Rust build may download crates. All inference is local. The runner temporarily uses local WebView2 debugging on port 39721 for an isolated executable copy. Generated files and per-run JSONL output stay under src-tauri/target/phase3. The included CSV is a snapshot.
 
 The synthetic clip uses the three [inputs](inputs.txt) synthesized by eSpeak NG and resampled to mono 16 kHz float32. Both engines use ASR beam 1, file blocks of 80,000 samples, translation beam 4, HTML mode and control mask 0. No application dependencies or runtime settings change.
+
+## Phase 3A integration check
+
+After preparing the public sample above, run `cargo test --manifest-path src-tauri/Cargo.toml --release --features custom-protocol --locked persian_upload -- --ignored` from the repository root. This checks the production decoder across three blocks. The desktop source is pinned in `src-tauri/vendor/tinyasr` to the [benchmarked revision](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84). Only its Rust source, Cargo manifest, README and Apache license are included. Keep this revision aligned with the file worker in `tools/models.csv`.
+
+On the same PC, uploading the 11.22 s FLEURS sample as WAV through WebView2 took 515, 509, 514 and 506 ms from starting recognition to the editor becoming available. Forcing a native failure took 2,574 ms including the WebAssembly retry. The native runs used no worker and returned all 16 words with start and end times within 5 ms of the worker output. These measurements cover a single speaker and file.

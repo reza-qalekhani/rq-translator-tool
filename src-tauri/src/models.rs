@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::{
     ffi::CStr,
     fs::{self, File, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, Write},
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     time::Duration,
@@ -38,13 +38,33 @@ pub fn is_model(name: &str) -> bool {
     manifest().any(|m| m.name == name)
 }
 
+pub fn unpack(dir: &Path, name: &str) -> io::Result<Vec<u8>> {
+    let model = manifest()
+        .find(|m| m.name == name)
+        .ok_or_else(|| io::Error::other("Unknown model"))?;
+    let mut file = File::options()
+        .read(true)
+        .share_mode(1)
+        .open(dir.join(name))?;
+    if !model.matches(&mut file)? {
+        return Err(io::Error::other("Invalid model"));
+    }
+    file.rewind()?;
+    let mut bytes = vec![];
+    flate2::read::GzDecoder::new(file).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 impl Model {
     fn part(self, dir: &Path) -> PathBuf {
         dir.join(format!("{}.part", self.name))
     }
 
     fn valid(self, path: &Path) -> io::Result<bool> {
-        let mut file = File::open(path)?;
+        self.matches(&mut File::open(path)?)
+    }
+
+    fn matches(self, file: &mut File) -> io::Result<bool> {
         if file.metadata()?.len() != self.bytes {
             return Ok(false);
         }

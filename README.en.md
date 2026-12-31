@@ -20,6 +20,8 @@ The desktop app uses WebView2. Rust reads the model list embedded at build time,
 
 The desktop executable runs without a `tools/` folder, PowerShell, curl, an external browser or an HTTP listener. The source build still uses PowerShell to stage the frontend. Allow microphone access when prompted. The browser edition still launches with `Start.vbs` as described below.
 
+Desktop file uploads use native [TinyASR](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) on up to four CPU threads. WebView2 decodes the audio locally and sends five-second blocks to Rust. If native recognition fails or returns no words, the app retries locally with WebAssembly. Live recording, translation and the browser edition still use WebAssembly. Keep all nine model files. Wording and timestamps may differ between engines, so check the transcript before translating.
+
 ## What you can do
 
 - See Persian transcription live while speaking.
