@@ -106,7 +106,11 @@ Publishing a GitHub release runs .github/workflows/release.yml to build and atta
 
 ## License
 
-The project's original code and documentation are available under the [MIT License](LICENSE). You may use, modify and distribute them, including commercially, while keeping the copyright and license notice. The software is provided without warranty.
+Copyright (c) 2026 Reza Qalekhani.
+
+The project's original code and documentation are licensed under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE). You may use, modify and distribute them, including commercially. When distributing the application or a modified version, comply with GPLv3, including its requirements for corresponding source code, license notices and licensing covered modifications under GPLv3. Private modifications do not have to be published. The software is provided without warranty.
+
+Copies previously released under MIT retain their existing permissions.
 
 Third-party fonts, runtimes and models retain their upstream licenses. The project license does not replace those terms.
 
