@@ -53,6 +53,15 @@ footer{margin-top:20px;padding-top:14px;border-top:1px solid #d5e2df}
 .credits{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;width:100%;font:normal 14px/1.8 Vazirmatn,Tahoma,sans-serif;color:#405f60}
 .credits a{color:#096859;margin-inline-start:6px}
 .credits small{font-size:inherit}
+@media(min-width:741px) and (max-height:840px){
+.desktop main{margin:12px auto}
+.desktop header{padding-bottom:10px}
+.desktop h1{font-size:28px;margin:12px 0}
+.desktop :is(section,article){padding:14px}
+.desktop p{margin:8px 4px}
+.desktop :is(textarea,#words){min-height:clamp(120px,calc(100svh - 510px),240px)}
+.desktop footer{margin-top:12px;padding-top:8px}
+}
 </style>
 <main>
 <header>
