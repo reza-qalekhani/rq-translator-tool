@@ -69,3 +69,16 @@ On the same PC, median times from clicking Translate to the controls becoming av
 Run `cargo test --manifest-path src-tauri/Cargo.toml --release --features custom-protocol --locked persian_live -- --ignored` with the same fixture as Phase 3A. This replays 2,048-sample blocks and checks interim text and final timed words.
 
 In WebView2, a simulated microphone played the 11.22 s Persian sample in real time. Native recognition displayed interim text and returned 16 timed words 142 ms after Stop. Forcing an error on the 40th request started one WebAssembly worker. It recovered all 16 words from the buffered recording and finished 3,226 ms after Stop. Both runs left the transcript editable and English blank until manual translation. These are individual runs with one speaker, excluding physical device latency.
+
+## Phase 3D cache and memory check
+
+On the same PC, start the release executable with all nine models installed. Upload the 11.22 s FLEURS WAV five times, then manually translate the first line of `inputs.txt` five times. Measure from click to controls enabled. Wait 34 seconds and repeat each operation once. Check all 16 timed words and the English result on every run. No WebAssembly worker started during this test.
+
+| Operation | First | Median of next four | After idle |
+| --- | ---: | ---: | ---: |
+| File transcription | 504 ms | 239 ms | 483 ms |
+| Short translation | 258 ms | 76 ms | 254 ms |
+
+In the 1.5.0 baseline run, the first upload took 530 ms and the first translation took 282 ms. Repeated requests loaded the models again. Caching trades additional short-term memory for faster repeat requests. Windows private bytes for the native process were about 5 MiB before inference, 114 MiB with both engines warm and 11 MiB after idle expiry. Peak working set for the first five uploads and translations increased from 142 to 157 MiB. These measurements exclude WebView2 child processes. Mono uploads now use the decoded channel directly, avoiding a second full-length mono render. Stereo still uses the original downmix.
+
+Run `cargo test --manifest-path src-tauri/Cargo.toml --release --features custom-protocol --locked cache_reuses` to check reuse, expiry, directory changes and failure recovery without downloading models.

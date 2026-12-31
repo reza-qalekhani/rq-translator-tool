@@ -1,4 +1,4 @@
-use crate::models::unpack;
+use crate::models::{unpack, Cache};
 use serde_json::{json, Value};
 use std::{
     path::Path,
@@ -40,32 +40,41 @@ fn decode(bytes: &[u8]) -> Result<Vec<f32>, String> {
 
 // Keep the borrowing decoder on one background thread for the entire recording.
 fn recognize(dir: &Path, chunks: mpsc::Receiver<Chunk>, live: bool) -> Result<(), String> {
-    let read = |name| unpack(dir, name).map_err(|e| e.to_string());
-    let mut models = Models::load(Files {
-        asr: &read("fa.tzf.gz")?,
-        vad: &read("silero_vad.onnx.gz")?,
-    })?;
-    models.set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
-    if live {
-        return stream(&models, chunks);
-    }
-    let mut file = Transcription::new(&models, "fa", 1)?;
-    let mut decoded = vec![];
-    // Release the models if the page reloads or stops sending audio.
-    while let Ok(chunk) = chunks.recv_timeout(Duration::from_secs(60)) {
-        file.push(&chunk.audio);
-        decoded.extend(file.by_ref().flatten());
-        if chunk.last {
-            file.finish();
-            decoded.extend(file.flatten());
-            let _ = chunk.reply.send(transcript(decoded));
-            break;
-        }
-        if chunk.reply.send(Value::Null).is_err() {
-            break;
-        }
-    }
-    Ok(())
+    static CACHE: Cache<Models> = Cache::new();
+    CACHE.run(
+        dir,
+        || {
+            let read = |name| unpack(dir, name).map_err(|e| e.to_string());
+            let mut models = Models::load(Files {
+                asr: &read("fa.tzf.gz")?,
+                vad: &read("silero_vad.onnx.gz")?,
+            })?;
+            models.set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
+            Ok(models)
+        },
+        |models| {
+            if live {
+                return stream(models, chunks);
+            }
+            let mut file = Transcription::new(models, "fa", 1)?;
+            let mut decoded = vec![];
+            // Release the session if the page reloads or stops sending audio.
+            while let Ok(chunk) = chunks.recv_timeout(Duration::from_secs(60)) {
+                file.push(&chunk.audio);
+                decoded.extend(file.by_ref().flatten());
+                if chunk.last {
+                    file.finish();
+                    decoded.extend(file.flatten());
+                    let _ = chunk.reply.send(transcript(decoded));
+                    break;
+                }
+                if chunk.reply.send(Value::Null).is_err() {
+                    break;
+                }
+            }
+            Ok(())
+        },
+    )
 }
 
 fn append(text: &mut String, words: &[Word]) {

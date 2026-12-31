@@ -24,6 +24,8 @@ Desktop file uploads use native [TinyASR](https://github.com/dkaraush/tinyasr/tr
 
 On desktop, click **ترجمه به انگلیسی** to translate the current Persian text locally with [TinyTranslate](https://github.com/dkaraush/tinytranslate/tree/7a5531ca12c0712394664dd7dc9f94d888c9a6c5) in Rust. Editing clears the previous English result. Click again to translate your changes. If native translation fails or returns no text, the app automatically retries the same text through the local WebAssembly worker. English wording can vary between engines.
 
+The desktop app loads each engine on first use. File and microphone recognition share the speech model. Translation has its own cache. Each engine is released after 30 seconds of inactivity. The cache holds model weights only, and each request starts a fresh session. Restart the app after replacing model files to verify them immediately.
+
 ## What you can do
 
 - See Persian transcription live while speaking.

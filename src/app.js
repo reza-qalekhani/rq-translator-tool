@@ -223,12 +223,16 @@ async function processAudio(input) {
       statusLine.textContent = 'در حال خواندن فایل صوتی…'
       const decoded = await new OfflineAudioContext(1, 1, 16000)
         .decodeAudioData(await input.arrayBuffer())
-      const context = new OfflineAudioContext(1, decoded.length, 16000)
-      const source = context.createBufferSource()
-      source.buffer = decoded
-      source.connect(context.destination)
-      source.start()
-      audio = (await context.startRendering()).getChannelData(0)
+      if (decoded.numberOfChannels === 1) {
+        audio = decoded.getChannelData(0)
+      } else {
+        const context = new OfflineAudioContext(1, decoded.length, 16000)
+        const source = context.createBufferSource()
+        source.buffer = decoded
+        source.connect(context.destination)
+        source.start()
+        audio = (await context.startRendering()).getChannelData(0)
+      }
       setCues([])
       fa.value = ''
     }

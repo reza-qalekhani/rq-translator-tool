@@ -1,40 +1,51 @@
-use crate::models::unpack;
+use crate::models::{unpack, Cache};
 use std::{
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
 use tauri::Manager;
-use tinytranslate::{TranslateOptions, Translator};
+use tinytranslate::{SharedCore, TranslateOptions, Translator};
 
 fn english(dir: &Path, text: &str) -> Result<String, String> {
     let text = text.trim();
     if text.is_empty() {
         return Err("Missing Persian text".into());
     }
-    let read = |name| unpack(dir, name).map_err(|e| e.to_string());
-    let mut translator = Translator::from_bytes(
-        &read("core.ttpack.gz")?,
-        &read("fa.ttpack.gz")?,
-        &read("fa_in.ttpack.gz")?,
-        &read("en.ttpack.gz")?,
-        &read("en_out.ttpack.gz")?,
-    )?;
-    translator.set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
-    // Match the worker's decoding settings. Each step replaces the previous draft.
-    let mut stream = translator.start_stream(
-        text,
-        TranslateOptions {
-            is_html: true,
-            beam: 4,
-            ctrl_mask: 0,
-            ..Default::default()
+    static CACHE: Cache<Translator> = Cache::new();
+    CACHE.run(
+        dir,
+        || {
+            let read = |name| unpack(dir, name).map_err(|e| e.to_string());
+            let core = SharedCore::from_bytes(&read("core.ttpack.gz")?)?;
+            let mut translator = Translator::from_shared_and_bytes(
+                core.into(),
+                &read("fa.ttpack.gz")?,
+                &read("fa_in.ttpack.gz")?,
+                &read("en.ttpack.gz")?,
+                &read("en_out.ttpack.gz")?,
+            )?;
+            translator
+                .set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
+            Ok(translator)
         },
-    );
-    let mut result = String::new();
-    while let Some(step) = stream.next_step() {
-        result = step;
-    }
-    Ok(result.trim().to_owned())
+        |translator| {
+            // Match the worker's decoding settings. Each step replaces the previous draft.
+            let mut stream = translator.start_stream(
+                text,
+                TranslateOptions {
+                    is_html: true,
+                    beam: 4,
+                    ctrl_mask: 0,
+                    ..Default::default()
+                },
+            );
+            let mut result = String::new();
+            while let Some(step) = stream.next_step() {
+                result = step;
+            }
+            Ok(result.trim().to_owned())
+        },
+    )
 }
 
 #[tauri::command]

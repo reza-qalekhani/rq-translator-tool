@@ -1,6 +1,6 @@
 [package]
 name = "rq-translator"
-version = "1.5.0"
+version = "1.5.1"
 edition = "2021"
 publish = false
 
@@ -15,7 +15,7 @@ tinytranslate = { path = "vendor/tinytranslate" }
 hex = "0.4"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
 sha2 = "0.11"
-tokio = { version = "1", features = ["rt", "sync"] }
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 windows-sys = { version = "0.61", features = ["Win32_Security_Authorization", "Win32_System_Threading"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"

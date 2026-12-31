@@ -7,9 +7,9 @@ use std::{
     io::{self, Read, Seek, Write},
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
-use tokio::task::JoinHandle;
+use tokio::{sync::Mutex, task::JoinHandle};
 
 const MANIFEST: &str = include_str!("../../tools/models.csv");
 const RECEIPT: &str = ".download-consent";
@@ -38,6 +38,45 @@ pub fn is_model(name: &str) -> bool {
     manifest().any(|m| m.name == name)
 }
 
+const IDLE: Duration = Duration::from_secs(30);
+
+// Only called on blocking workers. Keep one verified engine per type, never a session.
+pub struct Cache<T>(Mutex<Option<(PathBuf, Instant, T)>>);
+
+impl<T: Send + 'static> Cache<T> {
+    pub const fn new() -> Self {
+        Self(Mutex::const_new(None))
+    }
+
+    pub fn run<R>(
+        &'static self,
+        dir: &Path,
+        load: impl FnOnce() -> Result<T, String>,
+        process: impl FnOnce(&T) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut slot = self.0.blocking_lock();
+        let model = match slot.take() {
+            Some((path, used, model)) if path == dir && used.elapsed() < IDLE => model,
+            _ => load()?,
+        };
+        let result = process(&model)?;
+        *slot = Some((dir.to_owned(), Instant::now(), model));
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(IDLE).await;
+            // A busy engine schedules its own expiry on completion.
+            if let Ok(mut slot) = self.0.try_lock() {
+                if slot
+                    .as_ref()
+                    .is_some_and(|(_, used, _)| used.elapsed() >= IDLE)
+                {
+                    slot.take();
+                }
+            }
+        });
+        Ok(result)
+    }
+}
+
 pub fn unpack(dir: &Path, name: &str) -> io::Result<Vec<u8>> {
     let model = manifest()
         .find(|m| m.name == name)
@@ -49,8 +88,12 @@ pub fn unpack(dir: &Path, name: &str) -> io::Result<Vec<u8>> {
     if !model.matches(&mut file)? {
         return Err(io::Error::other("Invalid model"));
     }
+    // Read the gzip size only after verifying the complete file against the manifest.
+    file.seek(io::SeekFrom::End(-4))?;
+    let mut size = [0; 4];
+    file.read_exact(&mut size)?;
     file.rewind()?;
-    let mut bytes = vec![];
+    let mut bytes = Vec::with_capacity(u32::from_le_bytes(size) as usize + 1);
     flate2::read::GzDecoder::new(file).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
@@ -378,6 +421,23 @@ async fn save_response(
 mod tests {
     use super::*;
     use tauri::http::Response;
+
+    #[test]
+    fn cache_reuses_only_successful_unexpired_models_from_the_same_directory() {
+        static CACHE: Cache<u8> = Cache::new();
+        let dir = Path::new("models");
+        let read = |v: &u8| Ok(*v);
+        assert!(CACHE.run(dir, || Err("missing".into()), read).is_err());
+        assert_eq!(CACHE.run(dir, || Ok(1), read), Ok(1));
+        assert_eq!(CACHE.run(dir, || panic!("unexpected reload"), read), Ok(1));
+        CACHE.0.blocking_lock().as_mut().unwrap().1 -= IDLE;
+        assert_eq!(CACHE.run(dir, || Ok(2), read), Ok(2));
+        assert_eq!(CACHE.run(Path::new("other"), || Ok(3), read), Ok(3));
+        assert!(CACHE
+            .run(dir, || Ok(4), |_| Err::<(), _>("failed".into()))
+            .is_err());
+        assert!(CACHE.0.blocking_lock().is_none());
+    }
 
     #[test]
     #[ignore = "downloads the pinned translation runtime over HTTPS"]
