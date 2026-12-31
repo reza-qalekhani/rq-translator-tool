@@ -1,6 +1,6 @@
 # Phase 3 • Native inference evaluation
 
-Phase 3A uses native TinyASR for desktop file transcription with the WebAssembly worker as a fallback. The measurements below are from the preceding standalone comparison. The standalone benchmark never edits the app, model folder or browser launcher.
+The desktop app uses native TinyASR for file transcription and native TinyTranslate for manual translation. Both retain the WebAssembly worker as a fallback. The measurements below are from the preceding standalone comparison. The standalone benchmark never edits the app, model folder or browser launcher.
 
 ## Repeated results
 
@@ -57,3 +57,9 @@ The synthetic clip uses the three [inputs](inputs.txt) synthesized by eSpeak NG 
 After preparing the public sample above, run `cargo test --manifest-path src-tauri/Cargo.toml --release --features custom-protocol --locked persian_upload -- --ignored` from the repository root. This checks the production decoder across three blocks. The desktop source is pinned in `src-tauri/vendor/tinyasr` to the [benchmarked revision](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84). Only its Rust source, Cargo manifest, README and Apache license are included. Keep this revision aligned with the file worker in `tools/models.csv`.
 
 On the same PC, uploading the 11.22 s FLEURS sample as WAV through WebView2 took 515, 509, 514 and 506 ms from starting recognition to the editor becoming available. Forcing a native failure took 2,574 ms including the WebAssembly retry. The native runs used no worker and returned all 16 words with start and end times within 5 ms of the worker output. These measurements cover a single speaker and file.
+
+## Phase 3B integration check
+
+The Rust command uses the [benchmarked TinyTranslate revision](https://github.com/dkaraush/tinytranslate/tree/7a5531ca12c0712394664dd7dc9f94d888c9a6c5) in `src-tauri/vendor/tinytranslate`. With the five translation packs in the repository models folder, run `cargo test --manifest-path src-tauri/Cargo.toml --release --features custom-protocol --locked persian_translation -- --ignored`.
+
+On the same PC, median times from clicking Translate to the controls becoming available were 280, 383 and 421 ms across three runs per input. The three English results matched the standalone native benchmark. A simulated native error and an empty native response each triggered one WebAssembly retry with the edited text. The longer input took 1,040 and 1,031 ms respectively through that fallback. The browser edition used only the worker.

@@ -169,6 +169,10 @@ async function processAudio(input) {
     if (data.words) setCues(data.words)
     finish(reviewMessage)
   }
+  function translated(english) {
+    en.value = english
+    finish('ترجمه آماده است. می‌توانید متن فارسی را ویرایش و دوباره ترجمه کنید.')
+  }
   try {
     let audio
     if (input) {
@@ -186,6 +190,16 @@ async function processAudio(input) {
     }
     en.value = ''
     statusLine.textContent = 'در حال آماده‌سازی مدل‌ها…'
+    const text = fa.value.trim()
+    if (!audio && window.__TAURI__) {
+      statusLine.textContent = 'در حال ترجمه به انگلیسی…'
+      try {
+        const english = await window.__TAURI__.core.invoke('translate', {text})
+        if (english) return translated(english)
+      } catch {
+        console.warn('Native translation unavailable, retrying in WebAssembly')
+      }
+    }
     if (audio && window.__TAURI__) {
       // Keep the original PCM for the worker if native recognition fails or finds no speech.
       try {
@@ -202,12 +216,9 @@ async function processAudio(input) {
       if (data.error) return finish(data.error)
       if (data.status) statusLine.textContent = data.status
       if (data.text) return review(data)
-      if (data.english) {
-        en.value = data.english
-        finish('ترجمه آماده است. می‌توانید متن فارسی را ویرایش و دوباره ترجمه کنید.')
-      }
+      if (data.english) translated(data.english)
     }
-    worker.postMessage({audio, text: fa.value.trim()}, audio ? [audio.buffer] : [])
+    worker.postMessage({audio, text}, audio ? [audio.buffer] : [])
   } catch (error) {
     finish(error.name === 'EncodingError' ? 'فایل خوانده نشد. فرمت WAV یا MP3 را امتحان کنید.' : error.message)
   }

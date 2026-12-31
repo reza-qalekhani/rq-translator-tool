@@ -2,6 +2,7 @@
 
 mod models;
 mod speech;
+mod translation;
 
 use models::{is_model, Setup};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,7 +40,8 @@ fn main() {
         .manage(speech::Upload::default())
         .invoke_handler(tauri::generate_handler![
             model_setup,
-            speech::transcribe_chunk
+            speech::transcribe_chunk,
+            translation::translate
         ])
         .setup(|app| {
             let root = app.path().resource_dir()?;
