@@ -1,0 +1,35 @@
+{
+  "productName": "RQ Translator",
+  "identifier": "com.byreza.rqtranslator",
+  "build": {
+    "frontendDist": "frontend",
+    "beforeBuildCommand": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File src-tauri/prepare-ui.ps1"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "create": false,
+      "title": "RQ Translator",
+      "url": "setup.html",
+      "width": 1060,
+      "height": 800,
+      "minWidth": 440,
+      "minHeight": 480,
+      "dragDropEnabled": false,
+      "useHttpsScheme": true
+    }]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "resources": {
+      "../tools/prepare.ps1": "tools/prepare.ps1",
+      "../tools/download.ps1": "tools/download.ps1",
+      "../tools/models.csv": "tools/models.csv",
+      "setup.ps1": "tools/setup.ps1",
+      "../licenses/": "licenses/",
+      "../LICENSE": "LICENSE"
+    }
+  }
+}

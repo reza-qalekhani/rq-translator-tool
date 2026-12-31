@@ -1,6 +1,6 @@
 // Keep one local connection per tab, including while background timers are throttled.
 let session
-window.addEventListener('pageshow', () => { session = new EventSource('/session') })
+window.addEventListener('pageshow', () => { if (!window.__TAURI__) session = new EventSource('/session') })
 window.addEventListener('pagehide', () => session?.close())
 
 const get = id => document.getElementById(id)
@@ -129,14 +129,14 @@ async function startRecording() {
         statusLine.textContent = 'در حال ضبط… متن فارسی هم‌زمان نمایش داده می‌شود. پس از توقف ضبط می‌توانید متن را ویرایش کنید.'
       } catch (error) {
         finish(error.name === 'NotAllowedError'
-          ? 'دسترسی به میکروفون را در تنظیمات مرورگر فعال کنید یا فایل صوتی انتخاب کنید.'
+          ? 'دسترسی به میکروفون را فعال کنید یا فایل صوتی انتخاب کنید.'
           : 'میکروفون را بررسی کنید یا فایل صوتی انتخاب کنید.')
       }
     }
     speech.postMessage({start: true})
   } catch (error) {
     console.error(error)
-    finish('برای ضبط صدا از کروم یا اج استفاده کنید یا فایل صوتی انتخاب کنید.')
+    finish('ضبط صدا در دسترس نیست. یک فایل صوتی انتخاب کنید.')
   }
 }
 record.onclick = startRecording

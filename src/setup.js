@@ -12,7 +12,7 @@ const purpose = {
   'en_out.ttpack.gz': 'تولید متن انگلیسی'
 }
 const messages = {
-  consent: 'آیا با دانلود فایل‌های بالا موافقید؟ در صورت قطع اینترنت یا بستن مرورگر، دانلود تأییدشده در اجرای بعدی از همان‌جا ادامه می‌یابد.',
+  consent: 'آیا با دانلود فایل‌های بالا موافقید؟ در صورت قطع اینترنت یا بستن برنامه، دانلود تأییدشده در اجرای بعدی از همان‌جا ادامه می‌یابد.',
   running: 'پس از بررسی فایل‌ها، مترجم در همین صفحه باز می‌شود.',
   verifying: 'در حال بررسی صحت فایل…',
   restart: 'ادامهٔ دانلود فایل اول فهرست ممکن نیست یا فایل معتبر نیست. با تأیید شما فقط همین فایل از ابتدا دانلود می‌شود و دریافت سایر فایل‌ها ادامه می‌یابد.',
@@ -23,22 +23,40 @@ const messages = {
 }
 const number = n => n.toLocaleString('fa-IR')
 const size = n => (n / 1048576).toFixed(2) + ' MiB'
-const session = new EventSource('/session')
-window.addEventListener('pagehide', () => session.close())
+const desktop = window.__TAURI__?.core
 let previous
-function disconnected() {
-  previous = null
-  stage.textContent = 'ارتباط با برنامه قطع شد. اگر اتصال برقرار نشد، Start.vbs را دوباره اجرا کنید.'
-  get('choice').hidden = get('cancel').hidden = true
-}
-session.onerror = disconnected
-session.onmessage = event => {
-  const {state, file, index, count, completed, received, total, items} = JSON.parse(event.data)
-  if (state === 'ready') {
-    session.close()
-    location.reload()
-    return
+if (desktop) {
+  poll()
+} else {
+  const session = new EventSource('/session')
+  window.addEventListener('pagehide', () => session.close())
+  session.onerror = () => {
+    previous = null
+    stage.textContent = 'ارتباط با برنامه قطع شد. اگر اتصال برقرار نشد، Start.vbs را دوباره اجرا کنید.'
+    get('choice').hidden = get('cancel').hidden = true
   }
+  session.onmessage = event => {
+    const data = JSON.parse(event.data)
+    if (data.state === 'ready') {
+      session.close()
+      location.reload()
+    } else render(data)
+  }
+}
+
+async function poll() {
+  try {
+    const data = await desktop.invoke('model_setup', {route: '/session'})
+    if (data.state === 'ready') return location.replace('index.html')
+    render(data)
+    setTimeout(poll, 250)
+  } catch {
+    stage.textContent = 'بررسی مدل‌ها انجام نشد. برنامه را ببندید و دوباره اجرا کنید.'
+    get('choice').hidden = get('cancel').hidden = true
+  }
+}
+
+function render({state, file, index, count, completed, received, total, items}) {
   const waiting = ['consent', 'failed', 'cancelled', 'restart'].includes(state)
   if (previous !== state) {
     previous = state
@@ -78,6 +96,10 @@ session.onmessage = event => {
 
 async function send(route) {
   try {
+    if (desktop) {
+      await desktop.invoke('model_setup', {route})
+      return
+    }
     const result = await fetch(route, {method: 'POST'})
     if (!result.ok) throw Error()
   } catch {

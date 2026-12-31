@@ -89,26 +89,7 @@ try {
             $route = $request.Url.AbsolutePath
             if ($request.IsLocal -and $request.HttpMethod -eq 'POST' -and
                 $request.Headers['Origin'] -eq $url.TrimEnd('/') -and $route -in '/cancel','/approve','/restart') {
-                if ($route -eq '/cancel' -and $setup.state -in 'running','verifying','failed') {
-                    Stop-Transfer
-                    [IO.File]::Delete($receipt)
-                    Unlock-Downloads
-                    $setup.state = 'cancelled'
-                } elseif (($route -eq '/approve' -and $setup.state -in 'consent','failed','cancelled') -or
-                          ($route -eq '/restart' -and $setup.state -eq 'restart')) {
-                    try {
-                        [IO.Directory]::CreateDirectory($folder) | Out-Null
-                        Lock-Downloads
-                        if ($route -eq '/restart') {
-                            [IO.File]::Delete((Join-Path $folder "$($setup.file).part"))
-                            $setup.received = 0L
-                        }
-                        [IO.File]::WriteAllLines($receipt, [string[]](@($scope) + $missing.name))
-                        $setup.state = 'running'
-                    } catch {
-                        $setup.state = 'failed'
-                    }
-                } else {
+                if (!(Set-DownloadState $route)) {
                     $response.StatusCode = 409
                     continue
                 }

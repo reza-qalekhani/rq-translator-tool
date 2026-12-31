@@ -6,6 +6,18 @@ Turn Persian speech into editable Persian text, then translate it into English w
 
 ![RQ Translator application](screenshot-0.png)
 
+## Windows desktop preview
+
+Run the per-user installer or build from the repository root with Rust (MSVC), C++ Build Tools, Windows SDK, Node.js and WebView2 installed.
+
+```powershell
+npm.cmd exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build -- --locked
+```
+
+The installer is in `src-tauri/target/release/bundle/nsis/`. The executable needs its adjacent `tools/` directory. Choose a writable installation folder. To reuse verified models offline, copy the nine files listed in `tools/models.csv` into `models/` beside the executable before launch. Otherwise review the download prompt. The installer may need internet access if WebView2 is missing.
+
+The desktop window uses WebView2 and a private Windows PowerShell setup helper. It opens no external browser or HTTP listener. Allow microphone access when prompted. The browser edition still launches with `Start.vbs` as described below.
+
 ## What you can do
 
 - See Persian transcription live while speaking.
@@ -116,4 +128,4 @@ Third-party fonts, runtimes and models retain their upstream licenses. The proje
 
 ## Versions
 
-The version appears in the application and setup page. VERSION is the single source, initially 1.0.0. To release an update, change VERSION using MAJOR.MINOR.PATCH and publish the matching GitHub tag, such as v1.0.0. Increase PATCH for fixes, MINOR for compatible features and MAJOR for breaking changes. Both ZIP filenames include the version. Versioning does not automatically install updates.
+The version appears in the application and setup page. Keep VERSION, the package version in src-tauri/Cargo.toml and its Cargo.lock entry in sync. Use MAJOR.MINOR.PATCH and publish the matching GitHub tag, such as v1.1.0. Increase PATCH for fixes, MINOR for compatible features and MAJOR for breaking changes. Both ZIP filenames include the version. Versioning does not automatically install updates.
