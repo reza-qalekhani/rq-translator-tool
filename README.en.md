@@ -14,9 +14,11 @@ Run the per-user installer or build from the repository root with Rust (MSVC), C
 npm.cmd exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build -- --locked
 ```
 
-The installer is in `src-tauri/target/release/bundle/nsis/`. The executable needs its adjacent `tools/` directory. Choose a writable installation folder. To reuse verified models offline, copy the nine files listed in `tools/models.csv` into `models/` beside the executable before launch. Otherwise review the download prompt. The installer may need internet access if WebView2 is missing.
+The installer is in `src-tauri/target/release/bundle/nsis/`. Choose a writable installation folder. To reuse verified models offline, copy the nine files listed in `tools/models.csv` into `models/` beside the executable before launch. Otherwise review the download prompt. The installer may need internet access if WebView2 is missing.
 
-The desktop window uses WebView2 and a private Windows PowerShell setup helper. It opens no external browser or HTTP listener. Allow microphone access when prompted. The browser edition still launches with `Start.vbs` as described below.
+The desktop app uses WebView2. Rust reads the model list embedded at build time, verifies file sizes and SHA-256 hashes, and downloads missing files over HTTPS after approval. Keep the existing `models/` directory when upgrading. The app can resume approved `.part` files for the same Windows account, installation path and manifest. If the server cannot resume, the app asks before discarding the partial file. Cancelling keeps saved bytes and revokes approval.
+
+The desktop executable runs without a `tools/` folder, PowerShell, curl, an external browser or an HTTP listener. The source build still uses PowerShell to stage the frontend. Allow microphone access when prompted. The browser edition still launches with `Start.vbs` as described below.
 
 ## What you can do
 
@@ -29,7 +31,7 @@ The desktop window uses WebView2 and a private Windows PowerShell setup helper. 
 
 Word timestamps come from speech recognition. Timings for inserted or replaced words are estimates. Check both the transcript and translation before using the results.
 
-## Install and start
+## Install and start the browser edition
 
 You need **Windows 10 or 11** and a current **Chrome or Edge** browser. Python, Node.js and a separate server installation are not required.
 
@@ -107,7 +109,8 @@ Start.cmd also opens the app, but Windows may briefly show a console window. Use
 | Folder | Contents |
 | --- | --- |
 | src/ | Browser interface, setup page, microphone capture, transcription and translation |
-| tools/ | Windows launch support, local server, model downloads and pinned file manifest |
+| src-tauri/ | Windows desktop app and native model manager |
+| tools/ | Browser launcher, local server, browser downloads and shared model manifest |
 | models/ | Downloaded models, partial downloads and local approval state, excluded from Git |
 | assets/ | Vazirmatn font |
 | licenses/ | Third-party license texts |

@@ -24,10 +24,6 @@
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
     "resources": {
-      "../tools/prepare.ps1": "tools/prepare.ps1",
-      "../tools/download.ps1": "tools/download.ps1",
-      "../tools/models.csv": "tools/models.csv",
-      "setup.ps1": "tools/setup.ps1",
       "../licenses/": "licenses/",
       "../LICENSE": "LICENSE"
     }
