@@ -8,7 +8,7 @@ on:
       tag:
         description: Existing release tag to rebuild
         required: true
-        default: v1.1.1
+        default: v1.1.2
 
 permissions:
   contents: write
