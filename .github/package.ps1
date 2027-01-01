@@ -65,7 +65,7 @@ function Write-Package([string]$Name, [hashtable]$Files) {
 
 # Select files explicitly so local caches, partial downloads and consent never ship.
 $common = @{}
-foreach ($file in 'README.md','README.en.md','LICENSE','VERSION','screenshot-0.png',
+foreach ($file in 'README.md','README.en.md','LICENSE','VERSION','rq-translator-screenshot.webp','rq-benchmark.webp',
                   'licenses/Apache-2.0.txt','licenses/Vazirmatn-OFL.txt') {
     $common[$file] = Join-Path $root $file
 }

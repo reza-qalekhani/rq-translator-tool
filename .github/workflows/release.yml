@@ -10,7 +10,7 @@ on:
       tag:
         description: Existing desktop release tag to rebuild
         required: true
-        default: v2.0.0
+        default: v2.0.1
 
 permissions:
   contents: write

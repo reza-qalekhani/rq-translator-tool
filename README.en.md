@@ -4,7 +4,7 @@
 
 Turn Persian speech into editable Persian text, then translate it into English when you are ready. Record through your microphone or open an audio file. Processing runs on your computer once the models are installed.
 
-![RQ Translator application](screenshot-0.png)
+![RQ Translator desktop window with recording controls, a Persian editor and English translation](rq-translator-screenshot.webp)
 
 ## Install on Windows
 
@@ -37,6 +37,24 @@ Desktop file uploads use native [TinyASR](https://github.com/dkaraush/tinyasr/tr
 On desktop, click **ترجمه به انگلیسی** to translate the current Persian text locally with [TinyTranslate](https://github.com/dkaraush/tinytranslate/tree/7a5531ca12c0712394664dd7dc9f94d888c9a6c5) in Rust. Editing clears the previous English result. Click again to translate your changes. If native translation fails or returns no text, the app automatically retries the same text through the local WebAssembly worker. English wording can vary between engines.
 
 The desktop app loads each engine on first use. File and microphone recognition share the speech model. Translation has its own cache. Each engine is released after 30 seconds of inactivity. The cache holds model weights only, and each request starts a fresh session. Restart the app after replacing model files to verify them immediately.
+
+## Performance and accuracy
+
+With the speech model already loaded, **2.0.0 transcribed 15 Persian recordings 7.73× as fast as 1.0.0**. Processing 216.9 seconds of audio took 38.48 seconds less. Both versions returned identical Persian text for every file.
+
+| Task | 1.0.0 | 2.0.0 |
+|---|---:|---:|
+| First transcription of a 16.98 s file | 3,291 ms | 600 ms |
+| Same file again, median of five repeats | 3,350 ms | 362 ms |
+| Total for 15 files with the model loaded | 44.20 s | 5.72 s |
+| Short greeting translation, median of five repeats | 458 ms | 119 ms |
+| Stop to editable text, median of three simulated recordings | 367 ms | 140 ms |
+
+Both versions had an **8.96% word error rate** and a **1.63% character error rate** against the reference transcripts. Word timestamps differed by up to 160 ms between versions.
+
+These results cover one Windows PC with an Intel Core Ultra 5 245K and a small sample of Persian read speech. [See the test setup, resource usage and limitations](benchmarks/README.md#release-comparison).
+
+![Persian chart comparing file transcription, translation and recording finalization times in versions 1 and 2](rq-benchmark.webp)
 
 ## What you can do
 
@@ -129,4 +147,4 @@ Third-party fonts, runtimes and models retain their upstream licenses. The proje
 
 ## Versions
 
-The version appears in the application and setup page. Keep VERSION, the package version in src-tauri/Cargo.toml and its Cargo.lock entry in sync. Use MAJOR.MINOR.PATCH and publish the matching GitHub tag, such as v2.0.0. Increase PATCH for fixes, MINOR for compatible features and MAJOR for breaking changes. Both ZIP filenames include the version. Versioning does not automatically install updates.
+The version appears in the application and setup page. Keep VERSION, the package version in src-tauri/Cargo.toml and its Cargo.lock entry in sync. Use MAJOR.MINOR.PATCH and publish the matching GitHub tag, such as v2.0.1. Increase PATCH for fixes, MINOR for compatible features and MAJOR for breaking changes. Both ZIP filenames include the version. Versioning does not automatically install updates.

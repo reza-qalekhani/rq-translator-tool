@@ -1,4 +1,34 @@
-# Phase 3 • Native inference evaluation
+# RQ Translator benchmarks
+
+## Release comparison
+
+On Windows x64 with an Intel Core Ultra 5 245K, 2.0.0 took **87.1% less time** to transcribe a batch of 15 Persian WAV files after model loading. Both versions used the same nine verified model assets. The [1.0.0 source](https://github.com/reza-qalekhani/rq-translator-tool/tree/v1.0.0) ran its original UI and worker in headless Chrome 159 through a test HTTP server replacing the launcher. The [2.0.0 portable release](https://github.com/reza-qalekhani/rq-translator-tool/releases/tag/v2.0.0) ran in WebView2 159 with native inference. No fallback worker started in these 2.0.0 trials.
+
+| Measurement | 1.0.0 | 2.0.0 |
+|---|---:|---:|
+| First upload, 16.98 s WAV | 3,291 ms | 600 ms |
+| Same upload, median of five repeats | 3,350 ms | 362 ms |
+| 15 distinct files, 216.9 s of audio, model already loaded | 44.20 s | 5.72 s |
+| Median per file in that batch | 2,843 ms | 359 ms |
+| First greeting translation | 546 ms | 305 ms |
+| Greeting, repeated | 458 ms | 119 ms |
+| Travel instructions, repeated | 648 ms | 299 ms |
+| Meeting instructions, repeated | 737 ms | 365 ms |
+| Simulated recording, Stop to editable text | 367 ms | 140 ms |
+
+Timing began at the button click and ended when editing resumed. It includes decoding and inference but excludes launch, model downloads, file selection and final painting. First requests are single observations. The fifth repeat of the first file also starts the batch, followed by 14 other files. Repeated translations are medians of five cycles through the [three prompts](inputs.txt). The 30-second model cache in 2.0.0 benefits closely spaced requests. The batch speedup does not predict first-use latency.
+
+The sample used the first 15 WAVs with matching references in the [Google FLEURS Persian test archive](https://huggingface.co/datasets/google/fleurs/tree/main/data/fa_ir). Both versions returned identical text on every file. Across the sample, both required 30 word edits per 335 reference words (8.96% WER) and 22 character edits per 1,349 reference characters (1.63% CER). Scoring used column four of test.tsv, Unicode NFKC, Persian kaf and yeh, punctuation as boundaries and removal of other marks including zero-width non-joiners. Word scoring split on whitespace. Character scoring omitted spaces. Both rates pool Levenshtein edits across files. Word boundaries in time differed by up to 160 ms between engines. No reference timings were available to judge alignment.
+
+Two English translations matched exactly. The meeting prompt yielded “the report from last week” versus “last week's report”. Three prompts cannot establish a translation quality trend. For live input, three paced replays per version of 10051486205118679596.wav (11.22 s, 2,048-sample blocks at 16 kHz) produced the same final text. This bypassed physical microphone latency.
+
+In a separate pass with three uploads of the same file and one translation per prompt, sampled peak process-tree private memory was 511 vs 416 MiB. After about 34 seconds idle it was 281 vs 276 MiB. CPU time grew by about 13.6 vs 5.8 CPU-seconds. Sampling roughly every 0.2 s can miss peaks and exited processes. Chrome and WebView2 have different overhead. These estimates exclude the launcher, test server and controller. Private bytes measure committed memory, not resident RAM.
+
+This small read-speech sample does not cover long meetings, noise or other hardware. The scripts and CSV below document earlier engineering tests and do not reproduce the release comparison.
+
+![Persian chart summarizing transcription, translation and simulated recording results](../rq-benchmark.webp)
+
+## Phase 3 • Native inference evaluation
 
 The desktop app uses native TinyASR for file and live transcription and native TinyTranslate for manual translation. Both retain the WebAssembly worker as a fallback. The measurements below are from the preceding standalone comparison. The standalone benchmark never edits the app or model folder.
 
